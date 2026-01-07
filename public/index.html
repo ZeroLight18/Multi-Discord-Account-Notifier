@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Discord Multi-Account Client</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <!-- Password Modal (shown on startup if encryption is enabled) -->
+    <div id="passwordModal" class="modal">
+        <div class="modal-content">
+            <h2>🔐 Encryption Password Required</h2>
+            <p>Your tokens are encrypted. Please enter your password to decrypt them.</p>
+            <div class="password-input-wrapper">
+                <input type="password" id="encryptionPasswordInput" placeholder="Enter password">
+                <button class="password-toggle" onclick="togglePasswordVisibility('encryptionPasswordInput')"
+                    type="button">
+                    <img src="/images/visibility.png" alt="Toggle visibility" style="width: 16px; height: 16px;">
+                </button>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-primary" onclick="submitEncryptionPassword()">Unlock</button>
+            </div>
+            <div id="passwordError" class="error-message"></div>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-left">
+                <h1>
+                    <img src="/images/logo.png" class="logo-icon" alt="NotificationsLogo">
+                    Discord Client
+                </h1>
+            </div>
+            <div class="header-right">
+                <button class="btn btn-icon" onclick="openSettings()" title="Settings">
+                    <img src="/images/settings.png" alt="Settings" style="width: 20px; height: 20px;">
+                </button>
+                <button class="btn btn-primary" onclick="openAddAccountModal()">
+                    <img src="/images/add.png" alt="Add" style="width: 20px; height: 20px;"> Add Account
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Content - Three Column Layout -->
+        <div class="main-content">
+            <!-- Column 1: Accounts Sidebar -->
+            <aside class="accounts-sidebar">
+                <div class="sidebar-header">
+                    <h3>Accounts</h3>
+                    <span id="accountCount" class="badge">0</span>
+                </div>
+                <div id="accountsList" class="accounts-list">
+                    <!-- Accounts will be dynamically added here -->
+                </div>
+            </aside>
+
+            <!-- Column 2: Navigation Panel (Servers/DMs) -->
+            <aside class="navigation-panel">
+                <div class="nav-header">
+                    <h3 id="navTitle">Select an Account</h3>
+                </div>
+                <div class="nav-tabs">
+                    <button class="nav-tab active" onclick="switchNavTab('servers')">
+                        <img src="/images/chatbubble.png" alt="Servers"
+                            style="width: 16px; height: 16px; vertical-align: middle; margin-right: 4px;">Servers
+                    </button>
+                    <button class="nav-tab" onclick="switchNavTab('dms')">
+                        <img src="/images/chatbubble.png" alt="DMs"
+                            style="width: 16px; height: 16px; vertical-align: middle; margin-right: 4px;">DMs
+                    </button>
+                </div>
+                <div id="navigationList" class="navigation-list">
+                    <div class="empty-state">
+                        <div class="empty-icon">👈</div>
+                        <p>Select an account to view servers and DMs</p>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Column 3: Chat View -->
+            <main class="chat-view">
+                <div class="chat-header" id="chatHeader">
+                    <div class="chat-header-info">
+                        <h3 id="chatTitle">Welcome</h3>
+                        <p id="chatSubtitle">Select a conversation to start chatting</p>
+                    </div>
+                </div>
+                <div id="messagesContainer" class="messages-container">
+                    <div class="empty-state">
+                        <img src="/images/chatbubble.png" alt="Chat" style="width: 48px; height: 48px;">
+                        <h3>No conversation selected</h3>
+                        <p>Choose a server or DM to view messages</p>
+                    </div>
+                </div>
+                <div id="messageInputContainer" class="message-input-container" style="display: none;">
+                    <div class="message-input-wrapper">
+                        <textarea id="messageInput" placeholder="Type a message..." rows="1"></textarea>
+                        <button class="btn btn-primary" onclick="sendMessage()">
+                            Send
+                        </button>
+                    </div>
+                </div>
+            </main>
+        </div>
+
+        <!-- Notifications Panel (Collapsible at bottom) -->
+        <div class="notifications-panel collapsed" id="notificationsPanel">
+            <div class="notifications-header" onclick="toggleNotifications()">
+                <h3><img src="/images/notifications.png" alt="Notifications"
+                        style="width: 20px; height: 20px; vertical-align: middle; margin-right: 8px;">Notifications</h3>
+                <span id="notificationCount" class="badge">0</span>
+                <button class="toggle-btn">▼</button>
+            </div>
+            <div class="notifications-content">
+                <div class="notifications-actions">
+                    <button class="btn btn-secondary btn-sm" onclick="clearNotifications()">Clear All</button>
+                </div>
+                <div id="notificationsList" class="notifications-list">
+                    <div class="empty-state">
+                        <img src="/images/notifications.png" alt="No notifications" style="width: 48px; height: 48px;">
+                        <p>No notifications yet</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Account Modal -->
+    <div id="addAccountModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Add Discord Account</h2>
+                <button class="close-btn" onclick="closeAddAccountModal()">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label for="accountNickname">Account Nickname</label>
+                    <input type="text" id="accountNickname" placeholder="e.g., Main Account">
+                </div>
+                <div class="form-group">
+                    <label for="accountToken">Discord Token</label>
+                    <div class="password-input-wrapper">
+                        <input type="password" id="accountToken" placeholder="Paste your Discord token here">
+                        <button class="password-toggle" onclick="togglePasswordVisibility('accountToken')"
+                            type="button">
+                            <img src="/images/visibility.png" alt="Toggle visibility"
+                                style="width: 16px; height: 16px;">
+                        </button>
+                    </div>
+                    <small class="help-text"><img src="/images/dangerous.png" alt="Warning"
+                            style="width: 14px; height: 14px; vertical-align: middle;"> Keep your token
+                        private. Never share it with anyone.</small>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeAddAccountModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="addAccount()">Add Account</button>
+            </div>
+            <div id="addAccountError" class="error-message"></div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Settings</h2>
+                <button class="close-btn" onclick="closeSettings()">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="settings-section">
+                    <h3><img src="/images/security.png" alt="Security"
+                            style="width: 20px; height: 20px; vertical-align: middle; margin-right: 8px;">Security</h3>
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="encryptionEnabled">
+                            <span>Enable Token Encryption</span>
+                        </label>
+                        <small class="help-text">Encrypt stored tokens with AES-256 encryption</small>
+                    </div>
+                    <div id="encryptionPasswordSection" class="form-group" style="display: none;">
+                        <label for="newEncryptionPassword">Encryption Password</label>
+                        <div class="password-input-wrapper">
+                            <input type="password" id="newEncryptionPassword" placeholder="Enter a strong password">
+                            <button class="password-toggle" onclick="togglePasswordVisibility('newEncryptionPassword')"
+                                type="button">
+                                <img src="/images/visibility.png" alt="Toggle visibility"
+                                    style="width: 16px; height: 16px;">
+                            </button>
+                        </div>
+                        <small class="help-text"><img src="/images/dangerous.png" alt="Warning"
+                                style="width: 14px; height: 14px; vertical-align: middle;"> Remember this
+                            password - you'll need it to access your
+                            accounts</small>
+                    </div>
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="requirePasswordOnLaunch">
+                            <span>Require Password on Launcher Start</span>
+                        </label>
+                        <small class="help-text">Prompt for password in launcher before starting server</small>
+                    </div>
+                </div>
+
+                <div class="settings-section">
+                    <h3><img src="/images/notifications.png" alt="Notifications"
+                            style="width: 20px; height: 20px; vertical-align: middle; margin-right: 8px;">Notifications
+                    </h3>
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="notifyDirectMessages" checked>
+                            <span>Direct Messages</span>
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="notifyMentions" checked>
+                            <span>Mentions</span>
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="notifyServerMessages" checked>
+                            <span>Server Messages</span>
+                        </label>
+                        <small class="help-text">Receive notifications from server channels (not just DMs)</small>
+                    </div>
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="notifyFriendRequests" checked>
+                            <span>Friend Requests</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="settings-section">
+                    <h3><img src="/images/settings.png" alt="Interface"
+                            style="width: 20px; height: 20px; vertical-align: middle; margin-right: 8px;">Interface</h3>
+                    <div class="form-group">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="soundEnabled" checked>
+                            <span>Sound Alerts</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="settings-section danger-zone">
+                    <h3><img src="/images/dangerous.png" alt="Warning"
+                            style="width: 20px; height: 20px; vertical-align: middle; margin-right: 8px;">Danger Zone
+                    </h3>
+                    <div class="form-group">
+                        <label style="display: block; margin-bottom: var(--spacing-sm); font-weight: 500;">Clear All
+                            Data</label>
+                        <small class="help-text" style="display: block; margin-bottom: var(--spacing-md);">
+                            This will remove all accounts, notifications, and reset settings to default. This action
+                            cannot be undone.
+                        </small>
+                        <button class="btn btn-danger" onclick="confirmClearAllData()">
+                            <img src="/images/delete.png" alt="Delete"
+                                style="width: 20px; height: 20px; vertical-align: middle; margin-right: 8px;">Clear All
+                            Data
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" onclick="closeSettings()">Cancel</button>
+                <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
+            </div>
+            <div id="settingsError" class="error-message"></div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toastContainer" class="toast-container"></div>
+
+    <script src="app.js"></script>
+</body>
+
+</html>

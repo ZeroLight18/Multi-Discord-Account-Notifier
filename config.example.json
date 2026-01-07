@@ -1,0 +1,14 @@
+{
+    "encryptionEnabled": false,
+    "requirePasswordOnLaunch": false,
+    "notifications": {
+        "directMessages": true,
+        "mentions": true,
+        "serverMessages": true,
+        "friendRequests": true
+    },
+    "ui": {
+        "theme": "dark",
+        "soundEnabled": true
+    }
+}

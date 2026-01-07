@@ -1,0 +1,45 @@
+# Logs
+*.log
+npm-debug.log*
+
+# Runtime data
+pids
+*.pid
+*.seed
+
+# Directory for instrumented libs
+lib-cov
+
+# Coverage directory
+coverage
+
+# Dependency directories
+node_modules/
+
+# Build outputs
+dist/
+build/
+*.exe
+*.msi
+*.rar
+*.zip
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Personal data - DO NOT COMMIT
+tokens.json
+config.json
+
+# Temporary files
+*.tmp
+*.temp

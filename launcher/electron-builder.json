@@ -1,0 +1,51 @@
+{
+    "appId": "com.discordnotifier.app",
+    "productName": "Discord Multi-Account Notifier",
+    "directories": {
+        "output": "dist"
+    },
+    "files": [
+        "main.js",
+        "icon.png"
+    ],
+    "extraResources": [
+        {
+            "from": "../server.js",
+            "to": "app/server.js"
+        },
+        {
+            "from": "../discord-manager.js",
+            "to": "app/discord-manager.js"
+        },
+        {
+            "from": "../encryption-manager.js",
+            "to": "app/encryption-manager.js"
+        },
+        {
+            "from": "../package.json",
+            "to": "app/package.json"
+        },
+        {
+            "from": "../config.example.json",
+            "to": "app/config.example.json"
+        },
+        {
+            "from": "../tokens.example.json",
+            "to": "app/tokens.example.json"
+        },
+        {
+            "from": "../public",
+            "to": "app/public"
+        }
+    ],
+    "win": {
+        "target": "portable",
+        "icon": "icon.png"
+    },
+    "portable": {
+        "artifactName": "DiscordNotifier-Portable.exe"
+    },
+    "asarUnpack": [
+        "**/*"
+    ]
+}
