@@ -29,12 +29,6 @@ FEATURES
    - Send messages from any account
    - Click notifications to jump to conversations
 
-✅ Security Features
-   - AES-256 token encryption
-   - Password protection
-   - Secure token storage
-   - Optional password on launch
-
 ✅ Modern Interface
    - Dark theme with smooth animations
    - Sound alerts

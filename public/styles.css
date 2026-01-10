@@ -570,6 +570,7 @@ body::before {
     overflow: hidden;
     z-index: 99;
     box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.3);
+    height: auto;
 }
 
 .notifications-panel.collapsed .notifications-content {
@@ -592,13 +593,39 @@ body::before {
     display: flex;
     align-items: center;
     gap: var(--spacing-md);
-    cursor: pointer;
+    cursor: ns-resize;
     user-select: none;
     transition: all var(--transition-fast);
+    position: relative;
+}
+
+.notifications-header::before {
+    content: '';
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 40px;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: 2px;
+    transition: background var(--transition-fast);
+}
+
+.notifications-header:hover::before {
+    background: var(--accent-primary);
 }
 
 .notifications-header:hover {
     background: rgba(255, 255, 255, 0.02);
+}
+
+.notifications-panel.collapsed .notifications-header {
+    cursor: pointer;
+}
+
+.notifications-panel.collapsed .notifications-header::before {
+    display: none;
 }
 
 .notifications-header h3 {
@@ -614,6 +641,14 @@ body::before {
     font-size: 1rem;
     cursor: pointer;
     transition: transform var(--transition-base);
+    padding: var(--spacing-sm);
+    border-radius: var(--radius-sm);
+    z-index: 101;
+}
+
+.toggle-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--text-primary);
 }
 
 .notifications-panel.collapsed .toggle-btn {
@@ -621,9 +656,14 @@ body::before {
 }
 
 .notifications-content {
-    padding: var(--spacing-lg);
+    display: flex;
+    flex-direction: column;
     max-height: 300px;
-    overflow-y: auto;
+    overflow: hidden;
+}
+
+.notifications-content>* {
+    flex-shrink: 0;
 }
 
 .notifications-actions {
@@ -726,6 +766,148 @@ body::before {
 .notification-content {
     color: var(--text-secondary);
     font-size: 0.875rem;
+}
+
+/* Notification Tabs */
+.notification-tabs {
+    display: flex;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    background: var(--bg-tertiary);
+}
+
+.notification-tab {
+    flex: 1;
+    padding: var(--spacing-md);
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all var(--transition-base);
+    border-bottom: 2px solid transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--spacing-sm);
+}
+
+.notification-tab:hover {
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.02);
+}
+
+.notification-tab.active {
+    color: var(--accent-primary);
+    border-bottom-color: var(--accent-primary);
+    background: rgba(99, 102, 241, 0.05);
+}
+
+.tab-badge {
+    background: rgba(255, 255, 255, 0.1);
+    padding: 0.125rem 0.5rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    min-width: 20px;
+    text-align: center;
+}
+
+.notification-tab.active .tab-badge {
+    background: var(--accent-primary);
+    color: white;
+}
+
+/* Tab Content */
+.tab-content {
+    display: none;
+    padding: var(--spacing-lg);
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+}
+
+.tab-content.active {
+    display: flex;
+    flex-direction: column;
+}
+
+/* Deleted Message Cards (within notifications panel) */
+.deleted-message-card {
+    background: var(--bg-tertiary);
+    border: 1px solid rgba(239, 68, 68, 0.2);
+    border-left: 3px solid var(--error);
+    border-radius: var(--radius-lg);
+    padding: var(--spacing-md);
+    transition: all var(--transition-base);
+    animation: bounceIn 0.5s ease-out;
+}
+
+.deleted-message-card:hover {
+    border-color: var(--error);
+    box-shadow: 0 0 20px rgba(239, 68, 68, 0.2);
+    transform: translateY(-2px) scale(1.01);
+}
+
+.deleted-message-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: var(--spacing-xs);
+}
+
+.deleted-message-type {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--spacing-xs);
+    padding: 0.25rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    background: rgba(239, 68, 68, 0.2);
+    color: var(--error);
+}
+
+.deleted-message-time {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.deleted-message-sender {
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: var(--spacing-xs);
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+}
+
+.deleted-message-source {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-bottom: var(--spacing-xs);
+}
+
+.deleted-message-content {
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    padding: var(--spacing-sm);
+    background: rgba(239, 68, 68, 0.05);
+    border-radius: var(--radius-sm);
+    margin-bottom: var(--spacing-xs);
+}
+
+.deleted-message-meta {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+.deleted-messages-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
 }
 
 /* Empty State */
@@ -841,6 +1023,29 @@ body::before {
 .btn-danger:hover {
     box-shadow: 0 0 20px rgba(239, 68, 68, 0.4);
     transform: translateY(-2px);
+}
+
+/* Drag and Drop Styles */
+.dragging {
+    opacity: 0.5;
+    cursor: grabbing !important;
+    transform: scale(0.95);
+}
+
+.drag-over {
+    border-color: var(--accent-primary) !important;
+    background: rgba(99, 102, 241, 0.1) !important;
+    transform: translateY(-2px);
+}
+
+.account-item[draggable="true"],
+.nav-item[draggable="true"] {
+    cursor: grab;
+}
+
+.account-item[draggable="true"]:active,
+.nav-item[draggable="true"]:active {
+    cursor: grabbing;
 }
 
 .badge {
@@ -1232,7 +1437,9 @@ body::before {
     .header h1 {
         font-size: 1.25rem;
     }
-}/* Settings Sections - Modern Card Design */
+}
+
+/* Settings Sections - Modern Card Design */
 .settings-section {
     background: var(--bg-card);
     border: 1px solid rgba(255, 255, 255, 0.05);

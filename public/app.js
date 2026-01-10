@@ -2,6 +2,7 @@
 let ws = null;
 let accounts = [];
 let notifications = [];
+let deletedMessages = [];
 let config = {};
 
 // State management
@@ -16,13 +17,9 @@ let dms = [];
 document.addEventListener('DOMContentLoaded', () => {
     connectWebSocket();
     loadConfig();
+    loadDeletedMessages();
 
-    // Set up encryption toggle listener
-    const encryptionCheckbox = document.getElementById('encryptionEnabled');
-    encryptionCheckbox.addEventListener('change', (e) => {
-        const passwordSection = document.getElementById('encryptionPasswordSection');
-        passwordSection.style.display = e.target.checked ? 'block' : 'none';
-    });
+
 
     // Auto-resize textarea
     const messageInput = document.getElementById('messageInput');
@@ -40,6 +37,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
+
+    // Initialize resize functionality for notifications panel
+    initializeNotificationsResize();
 });
 
 // WebSocket connection
@@ -93,6 +93,14 @@ function handleWebSocketMessage(data) {
                 addMessageToChat(data.message);
             }
             break;
+        case 'message_deleted':
+            addDeletedMessage(data.deletedMessage);
+            break;
+        case 'deleted_messages_cleared':
+            deletedMessages = [];
+            renderDeletedMessages();
+            updateNotificationCounts();
+            break;
     }
 }
 
@@ -104,14 +112,8 @@ async function loadConfig() {
         if (data.success) {
             config = data.config;
             updateConfigUI();
-
-            // Check if encryption is enabled and tokens are encrypted
-            const tokensResponse = await fetch('/tokens.json');
-            const tokensData = await tokensResponse.json();
-
-            if (tokensData.encrypted && config.encryptionEnabled) {
-                showPasswordModal();
-            }
+            // Tokens are automatically encrypted with machine-specific key
+            // No password modal needed
         }
     } catch (error) {
         console.error('Error loading config:', error);
@@ -120,16 +122,11 @@ async function loadConfig() {
 
 // Update config UI
 function updateConfigUI() {
-    document.getElementById('encryptionEnabled').checked = config.encryptionEnabled || false;
-    document.getElementById('requirePasswordOnLaunch').checked = config.requirePasswordOnLaunch || false;
     document.getElementById('notifyDirectMessages').checked = config.notifications?.directMessages !== false;
     document.getElementById('notifyMentions').checked = config.notifications?.mentions !== false;
     document.getElementById('notifyServerMessages').checked = config.notifications?.serverMessages !== false;
     document.getElementById('notifyFriendRequests').checked = config.notifications?.friendRequests !== false;
     document.getElementById('soundEnabled').checked = config.ui?.soundEnabled !== false;
-
-    const passwordSection = document.getElementById('encryptionPasswordSection');
-    passwordSection.style.display = config.encryptionEnabled ? 'block' : 'none';
 }
 
 // Toggle password visibility
@@ -146,47 +143,7 @@ function togglePasswordVisibility(inputId) {
     }
 }
 
-// Show password modal
-function showPasswordModal() {
-    const modal = document.getElementById('passwordModal');
-    modal.classList.add('active');
-}
-
-// Submit encryption password
-async function submitEncryptionPassword() {
-    const password = document.getElementById('encryptionPasswordInput').value;
-    const errorDiv = document.getElementById('passwordError');
-
-    if (!password) {
-        errorDiv.textContent = 'Please enter a password';
-        errorDiv.classList.add('active');
-        return;
-    }
-
-    try {
-        const response = await fetch('/api/encryption/password', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ password })
-        });
-
-        const data = await response.json();
-
-        if (data.success) {
-            document.getElementById('passwordModal').classList.remove('active');
-            showToast('Success', 'Password accepted, connecting accounts...', 'success');
-
-            // Trigger account connection
-            window.location.reload();
-        } else {
-            errorDiv.textContent = data.error || 'Invalid password';
-            errorDiv.classList.add('active');
-        }
-    } catch (error) {
-        errorDiv.textContent = 'Error submitting password';
-        errorDiv.classList.add('active');
-    }
-}
+// Password modal functions removed - encryption is automatic with machine-specific key
 
 // ============================================
 // ACCOUNT MANAGEMENT
@@ -204,9 +161,11 @@ function renderAccounts() {
         return;
     }
 
-    accountsList.innerHTML = accounts.map(account => `
+    accountsList.innerHTML = accounts.map((account, index) => `
         <div class="account-item ${currentAccount && currentAccount.id === account.id ? 'active' : ''}" 
-             data-account-id="${account.id}">
+             data-account-id="${account.id}"
+             data-index="${index}"
+             draggable="true">
             <div class="account-info">
                 <div class="status-indicator ${account.status}"></div>
                 <span class="account-name">${escapeHtml(account.nickname)}</span>
@@ -219,7 +178,7 @@ function renderAccounts() {
         </div>
     `).join('');
 
-    // Add event listeners for account selection and deletion
+    // Add event listeners for account selection, deletion, and drag-and-drop
     accountsList.querySelectorAll('.account-item').forEach(item => {
         const accountId = item.dataset.accountId;
 
@@ -238,7 +197,81 @@ function renderAccounts() {
                 removeAccount(accountId);
             });
         }
+
+        // Drag and drop handlers
+        item.addEventListener('dragstart', handleAccountDragStart);
+        item.addEventListener('dragover', handleAccountDragOver);
+        item.addEventListener('drop', handleAccountDrop);
+        item.addEventListener('dragend', handleAccountDragEnd);
+        item.addEventListener('dragleave', handleAccountDragLeave);
     });
+}
+
+// Drag and drop state for accounts
+let draggedAccountIndex = null;
+
+// Account drag handlers
+function handleAccountDragStart(event) {
+    draggedAccountIndex = parseInt(event.currentTarget.dataset.index);
+    event.currentTarget.classList.add('dragging');
+    event.dataTransfer.effectAllowed = 'move';
+}
+
+function handleAccountDragOver(event) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+
+    const targetItem = event.currentTarget;
+    if (targetItem && !targetItem.classList.contains('dragging')) {
+        targetItem.classList.add('drag-over');
+    }
+}
+
+function handleAccountDragLeave(event) {
+    event.currentTarget.classList.remove('drag-over');
+}
+
+function handleAccountDrop(event) {
+    event.preventDefault();
+
+    const targetItem = event.currentTarget;
+    targetItem.classList.remove('drag-over');
+
+    const targetIndex = parseInt(targetItem.dataset.index);
+
+    if (draggedAccountIndex !== null && draggedAccountIndex !== targetIndex) {
+        // Reorder accounts array
+        const [draggedAccount] = accounts.splice(draggedAccountIndex, 1);
+        accounts.splice(targetIndex, 0, draggedAccount);
+
+        // Save new order to backend
+        saveAccountOrder();
+
+        // Re-render
+        renderAccounts();
+    }
+}
+
+function handleAccountDragEnd(event) {
+    event.currentTarget.classList.remove('dragging');
+    document.querySelectorAll('.account-item').forEach(item => {
+        item.classList.remove('drag-over');
+    });
+    draggedAccountIndex = null;
+}
+
+// Save account order to backend
+async function saveAccountOrder() {
+    try {
+        const accountIds = accounts.map(acc => acc.id);
+        await fetch('/api/accounts/reorder', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ accountIds })
+        });
+    } catch (error) {
+        console.error('Error saving account order:', error);
+    }
 }
 
 // Select account
@@ -422,7 +455,7 @@ function renderDMs() {
         return;
     }
 
-    navigationList.innerHTML = dms.map(dm => {
+    navigationList.innerHTML = dms.map((dm, index) => {
         const avatarHtml = dm.recipient.avatar
             ? `<img src="${dm.recipient.avatar}" class="avatar avatar-sm" alt="${escapeHtml(dm.recipient.username)}" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                <div class="avatar-fallback avatar-sm" style="display:none;">${dm.recipient.username.substring(0, 2).toUpperCase()}</div>`
@@ -430,7 +463,9 @@ function renderDMs() {
 
         return `
             <div class="nav-item ${currentChannel && currentChannel.id === dm.id ? 'active' : ''}" 
-                 onclick="selectDM('${dm.id}')">
+                 data-dm-id="${dm.id}"
+                 data-index="${index}"
+                 draggable="true">
                 ${avatarHtml}
                 <div class="nav-item-info">
                     <div class="nav-item-name">${escapeHtml(dm.recipient.username)}</div>
@@ -439,6 +474,23 @@ function renderDMs() {
             </div>
         `;
     }).join('');
+
+    // Add event listeners for DM selection and drag-and-drop
+    navigationList.querySelectorAll('.nav-item').forEach(item => {
+        const dmId = item.dataset.dmId;
+
+        // Click to select DM
+        item.addEventListener('click', () => {
+            selectDM(dmId);
+        });
+
+        // Drag and drop handlers
+        item.addEventListener('dragstart', handleDMDragStart);
+        item.addEventListener('dragover', handleDMDragOver);
+        item.addEventListener('drop', handleDMDrop);
+        item.addEventListener('dragend', handleDMDragEnd);
+        item.addEventListener('dragleave', handleDMDragLeave);
+    });
 }
 
 // Select DM
@@ -458,6 +510,77 @@ async function selectDM(dmId) {
 
     // Show message input
     document.getElementById('messageInputContainer').style.display = 'block';
+}
+
+// Drag and drop state for DMs
+let draggedDMIndex = null;
+
+// DM drag handlers
+function handleDMDragStart(event) {
+    draggedDMIndex = parseInt(event.currentTarget.dataset.index);
+    event.currentTarget.classList.add('dragging');
+    event.dataTransfer.effectAllowed = 'move';
+}
+
+function handleDMDragOver(event) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+
+    const targetItem = event.currentTarget;
+    if (targetItem && !targetItem.classList.contains('dragging')) {
+        targetItem.classList.add('drag-over');
+    }
+}
+
+function handleDMDragLeave(event) {
+    event.currentTarget.classList.remove('drag-over');
+}
+
+function handleDMDrop(event) {
+    event.preventDefault();
+
+    const targetItem = event.currentTarget;
+    targetItem.classList.remove('drag-over');
+
+    const targetIndex = parseInt(targetItem.dataset.index);
+
+    if (draggedDMIndex !== null && draggedDMIndex !== targetIndex) {
+        // Reorder DMs array
+        const [draggedDM] = dms.splice(draggedDMIndex, 1);
+        dms.splice(targetIndex, 0, draggedDM);
+
+        // Save new order to localStorage
+        saveDMOrder();
+
+        // Re-render
+        renderDMs();
+    }
+}
+
+function handleDMDragEnd(event) {
+    event.currentTarget.classList.remove('dragging');
+    document.querySelectorAll('.nav-item').forEach(item => {
+        item.classList.remove('drag-over');
+    });
+    draggedDMIndex = null;
+}
+
+// Save DM order to localStorage (per account)
+function saveDMOrder() {
+    if (!currentAccount) return;
+
+    const dmIds = dms.map(dm => dm.id);
+    const key = `dm_order_${currentAccount.id}`;
+    localStorage.setItem(key, JSON.stringify(dmIds));
+}
+
+// Load DM order from localStorage
+function loadDMOrder() {
+    if (!currentAccount) return null;
+
+    const key = `dm_order_${currentAccount.id}`;
+    const saved = localStorage.getItem(key);
+    return saved ? JSON.parse(saved) : null;
 }
 
 // Clear navigation
@@ -720,6 +843,211 @@ function clearNotifications() {
     showToast('Cleared', 'All notifications cleared', 'success');
 }
 
+// Initialize notifications panel resize functionality
+function initializeNotificationsResize() {
+    const header = document.getElementById('notificationsHeader');
+    const panel = document.getElementById('notificationsPanel');
+    const toggleBtn = document.getElementById('toggleBtn');
+    let isResizing = false;
+    let startY = 0;
+    let startHeight = 0;
+
+    // Make entire header draggable for resizing
+    header.addEventListener('mousedown', (e) => {
+        // Don't start resize if clicking the toggle button
+        if (e.target.closest('#toggleBtn')) {
+            return;
+        }
+
+        // Only resize if panel is not collapsed
+        if (!panel.classList.contains('collapsed')) {
+            isResizing = true;
+            startY = e.clientY;
+            startHeight = panel.offsetHeight;
+            document.body.style.cursor = 'ns-resize';
+            e.preventDefault();
+        }
+    });
+
+    document.addEventListener('mousemove', (e) => {
+        if (!isResizing) return;
+
+        const deltaY = startY - e.clientY;
+        const newHeight = Math.max(100, Math.min(600, startHeight + deltaY));
+        panel.style.height = newHeight + 'px';
+    });
+
+    document.addEventListener('mouseup', () => {
+        if (isResizing) {
+            isResizing = false;
+            document.body.style.cursor = '';
+        }
+    });
+}
+
+// Toggle notifications panel
+function toggleNotifications(event) {
+    if (event) {
+        event.stopPropagation();
+    }
+    const panel = document.getElementById('notificationsPanel');
+    panel.classList.toggle('collapsed');
+}
+
+// ============================================
+// DELETED MESSAGES
+// ============================================
+
+// Current active tab
+let currentNotificationTab = 'notifications';
+
+// Switch notification tabs
+function switchNotificationTab(tab) {
+    currentNotificationTab = tab;
+
+    // Update tab buttons
+    document.querySelectorAll('.notification-tab').forEach(btn => {
+        btn.classList.remove('active');
+    });
+    event.target.classList.add('active');
+
+    // Update tab content
+    document.querySelectorAll('.tab-content').forEach(content => {
+        content.classList.remove('active');
+    });
+
+    if (tab === 'notifications') {
+        document.getElementById('notificationsTabContent').classList.add('active');
+    } else {
+        document.getElementById('deletedTabContent').classList.add('active');
+    }
+}
+
+// Toggle deleted messages panel (now just toggles notifications panel)
+function toggleDeletedMessages() {
+    toggleNotifications();
+    // Switch to deleted tab
+    if (!document.getElementById('notificationsPanel').classList.contains('collapsed')) {
+        switchNotificationTab('deleted');
+    }
+}
+
+// Add deleted message
+function addDeletedMessage(deletedMsg) {
+    deletedMessages.unshift(deletedMsg);
+    renderDeletedMessages();
+    updateNotificationCounts();
+
+    // Show toast
+    showToast(
+        'Message Deleted',
+        `${deletedMsg.author.username} deleted a message`,
+        'info'
+    );
+}
+
+// Render deleted messages
+function renderDeletedMessages() {
+    const deletedMessagesList = document.getElementById('deletedMessagesList');
+
+    if (deletedMessages.length === 0) {
+        deletedMessagesList.innerHTML = `
+            <div class="empty-state">
+                <img src="/images/delete.png" alt="No deleted messages" style="width: 48px; height: 48px;">
+                <p>No deleted messages yet</p>
+            </div>
+        `;
+        return;
+    }
+
+    deletedMessagesList.innerHTML = deletedMessages.map(msg => {
+        const time = new Date(msg.deletedAt).toLocaleString();
+        const sentTime = new Date(msg.timestamp).toLocaleString();
+
+        // Avatar HTML with fallback
+        const avatarHtml = msg.author.avatar
+            ? `<img src="${msg.author.avatar}" class="avatar" alt="${escapeHtml(msg.author.username)}" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+               <div class="avatar-fallback" style="display:none;">${msg.author.username.substring(0, 2).toUpperCase()}</div>`
+            : `<div class="avatar-fallback">${msg.author.username.substring(0, 2).toUpperCase()}</div>`;
+
+        return `
+            <div class="deleted-message-card">
+                <div class="deleted-message-header">
+                    <span class="deleted-message-type">Deleted DM</span>
+                    <span class="deleted-message-time">${time}</span>
+                </div>
+                <div class="deleted-message-sender">
+                    ${avatarHtml}
+                    <span>${escapeHtml(msg.author.tag)}</span>
+                </div>
+                <div class="deleted-message-source">📍 ${escapeHtml(msg.accountName)} • DM with ${escapeHtml(msg.recipientTag)}</div>
+                <div class="deleted-message-content">${escapeHtml(msg.content)}</div>
+                <div class="deleted-message-meta">Originally sent: ${sentTime}</div>
+            </div>
+        `;
+    }).join('');
+}
+
+// Update notification counts (combined)
+function updateNotificationCounts() {
+    const notifCount = notifications.length;
+    const deletedCount = deletedMessages.length;
+    const totalCount = notifCount + deletedCount;
+
+    document.getElementById('notificationCount').textContent = notifCount;
+    document.getElementById('deletedMessageCount').textContent = deletedCount;
+    document.getElementById('totalNotificationCount').textContent = totalCount;
+}
+
+// Update old updateNotificationCount to use new function
+function updateNotificationCount() {
+    updateNotificationCounts();
+}
+
+// Update old updateDeletedMessageCount to use new function
+function updateDeletedMessageCount() {
+    updateNotificationCounts();
+}
+
+// Clear deleted messages
+async function clearDeletedMessages() {
+    try {
+        const response = await fetch('/api/deleted-messages/clear', {
+            method: 'POST'
+        });
+
+        const data = await response.json();
+
+        if (data.success) {
+            deletedMessages = [];
+            renderDeletedMessages();
+            updateNotificationCounts();
+            showToast('Cleared', 'All deleted messages cleared', 'success');
+        } else {
+            showToast('Error', 'Failed to clear deleted messages', 'error');
+        }
+    } catch (error) {
+        console.error('Error clearing deleted messages:', error);
+        showToast('Error', 'Failed to clear deleted messages', 'error');
+    }
+}
+
+// Load deleted messages on startup
+async function loadDeletedMessages() {
+    try {
+        const response = await fetch('/api/deleted-messages');
+        const data = await response.json();
+
+        if (data.success) {
+            deletedMessages = data.deletedMessages;
+            renderDeletedMessages();
+            updateNotificationCounts();
+        }
+    } catch (error) {
+        console.error('Error loading deleted messages:', error);
+    }
+}
+
 // ============================================
 // MODALS
 // ============================================
@@ -753,7 +1081,7 @@ async function saveSettings() {
     const errorDiv = document.getElementById('settingsError');
 
     const newConfig = {
-        encryptionEnabled: document.getElementById('encryptionEnabled').checked,
+        encryptionEnabled: true, // Always enabled
         requirePasswordOnLaunch: document.getElementById('requirePasswordOnLaunch').checked,
         notifications: {
             directMessages: document.getElementById('notifyDirectMessages').checked,
@@ -767,31 +1095,29 @@ async function saveSettings() {
         }
     };
 
-    // If encryption is being enabled, require password
-    if (newConfig.encryptionEnabled && !config.encryptionEnabled) {
-        const password = document.getElementById('newEncryptionPassword').value;
+    // If startup password is being enabled, hash and save it
+    if (newConfig.requirePasswordOnLaunch && !config.requirePasswordOnLaunch) {
+        const password = document.getElementById('newStartupPassword').value;
         if (!password) {
-            errorDiv.textContent = 'Please enter an encryption password';
+            errorDiv.textContent = 'Please enter a startup password';
             errorDiv.classList.add('active');
             return;
         }
 
-        // Set password
-        try {
-            const response = await fetch('/api/encryption/password', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ password })
-            });
-
-            if (!response.ok) {
-                throw new Error('Failed to set password');
-            }
-        } catch (error) {
-            errorDiv.textContent = 'Error setting encryption password';
+        // Hash the password using CryptoJS (loaded from CDN)
+        if (typeof CryptoJS === 'undefined') {
+            errorDiv.textContent = 'Error: Crypto library not loaded';
             errorDiv.classList.add('active');
             return;
         }
+
+        newConfig.startupPasswordHash = CryptoJS.SHA256(password).toString();
+    } else if (!newConfig.requirePasswordOnLaunch) {
+        // Remove password hash if disabling
+        newConfig.startupPasswordHash = null;
+    } else {
+        // Keep existing hash if already enabled
+        newConfig.startupPasswordHash = config.startupPasswordHash;
     }
 
     try {
@@ -807,6 +1133,10 @@ async function saveSettings() {
             config = data.config;
             closeSettings();
             showToast('Success', 'Settings saved successfully', 'success');
+
+            if (newConfig.requirePasswordOnLaunch && !config.requirePasswordOnLaunch) {
+                showToast('Info', 'You will need to enter this password when starting the server', 'info');
+            }
         } else {
             errorDiv.textContent = data.error || 'Failed to save settings';
             errorDiv.classList.add('active');

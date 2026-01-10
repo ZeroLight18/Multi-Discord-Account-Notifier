@@ -175,30 +175,7 @@ app.post('/api/config', (req, res) => {
     }
 });
 
-// Set encryption password
-app.post('/api/encryption/password', (req, res) => {
-    try {
-        const { password } = req.body;
 
-        if (!password) {
-            return res.status(400).json({
-                success: false,
-                error: 'Password is required'
-            });
-        }
-
-        discordManager.setEncryptionPassword(password);
-
-        res.json({
-            success: true
-        });
-    } catch (error) {
-        res.status(500).json({
-            success: false,
-            error: error.message
-        });
-    }
-});
 
 // Get servers for an account
 app.get('/api/accounts/:id/servers', (req, res) => {
@@ -355,8 +332,6 @@ app.post('/api/clear-all-data', async (req, res) => {
 
         // Reset config.json to defaults
         const defaultConfig = {
-            encryptionEnabled: false,
-            requirePasswordOnLaunch: false,
             notifications: {
                 directMessages: true,
                 mentions: true,
@@ -396,37 +371,107 @@ app.post('/api/clear-all-data', async (req, res) => {
     }
 });
 
+// Get deleted messages
+app.get('/api/deleted-messages', (req, res) => {
+    try {
+        const deletedMessages = discordManager.getDeletedMessages();
+        res.json({
+            success: true,
+            deletedMessages: deletedMessages
+        });
+    } catch (error) {
+        console.error('Error fetching deleted messages:', error);
+        res.status(500).json({
+            success: false,
+            error: error.message
+        });
+    }
+});
+
+// Clear deleted messages
+app.post('/api/deleted-messages/clear', (req, res) => {
+    try {
+        discordManager.clearDeletedMessages();
+
+        // Broadcast update to all clients
+        broadcast({
+            type: 'deleted_messages_cleared'
+        });
+
+        res.json({
+            success: true,
+            message: 'Deleted messages cleared'
+        });
+    } catch (error) {
+        console.error('Error clearing deleted messages:', error);
+        res.status(500).json({
+            success: false,
+            error: error.message
+        });
+    }
+});
+
+// Reorder accounts
+app.post('/api/accounts/reorder', (req, res) => {
+    try {
+        const { accountIds } = req.body;
+
+        // Reorder accounts array based on provided IDs
+        const reorderedAccounts = [];
+        accountIds.forEach(id => {
+            const account = discordManager.accounts.find(acc => acc.id === id);
+            if (account) {
+                reorderedAccounts.push(account);
+            }
+        });
+
+        discordManager.accounts = reorderedAccounts;
+        discordManager.saveAccounts();
+
+        res.json({
+            success: true,
+            message: 'Accounts reordered'
+        });
+    } catch (error) {
+        console.error('Error reordering accounts:', error);
+        res.status(500).json({
+            success: false,
+            error: error.message
+        });
+    }
+});
+
 // Initialize and connect accounts on startup
 async function initialize() {
     try {
-        const config = discordManager.loadConfig();
-
-        // Check if encryption is enabled
-        const tokensData = JSON.parse(fs.readFileSync('./tokens.json', 'utf8'));
-
-        if (tokensData.encrypted && config.encryptionEnabled) {
-            console.log('Encryption is enabled. Waiting for password from GUI...');
-            // Password will be set via API when user enters it in GUI
-        } else {
-            // No encryption, connect all accounts
-            await discordManager.connectAll();
-        }
+        await discordManager.connectAll();
     } catch (error) {
         console.error('Initialization error:', error);
     }
 }
 
 // Start server
-server.listen(PORT, () => {
-    console.log(`
+function startServer() {
+    try {
+        console.log('\nStarting Discord Notifier server...\n');
+        server.listen(PORT, () => {
+            console.log(`
 ╔═══════════════════════════════════════════════════════════╗
 ║   Discord Multi-Account Notifier                          ║
 ║   Server running on http://localhost:${PORT}                ║
 ║   Open this URL in your browser to access the GUI         ║
 ╚═══════════════════════════════════════════════════════════╝
-    `);
-    initialize();
-});
+            `);
+            initialize();
+        });
+    } catch (error) {
+        console.error('Error starting server:', error);
+        process.exit(1);
+    }
+}
+
+// Start the server
+startServer();
 
 // Graceful shutdown
 process.on('SIGINT', () => {

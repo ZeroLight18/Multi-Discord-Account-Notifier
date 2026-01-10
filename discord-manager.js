@@ -1,6 +1,5 @@
 const { Client } = require('discord.js-selfbot-v13');
 const fs = require('fs');
-const encryptionManager = require('./encryption-manager');
 
 class DiscordManager {
     constructor() {
@@ -9,28 +8,18 @@ class DiscordManager {
         this.notificationCallbacks = []; // Callbacks to send notifications to
         this.tokensFile = './tokens.json';
         this.configFile = './config.json';
+        this.deletedMessages = []; // Array of deleted messages
+        this.messageCache = new Map(); // Map of messageId -> message data for tracking deletions
     }
 
     /**
      * Load accounts from tokens.json
-     * @param {string} password - Optional password for decryption
      */
-    async loadAccounts(password = null) {
+    async loadAccounts() {
         try {
             const data = fs.readFileSync(this.tokensFile, 'utf8');
             const tokensData = JSON.parse(data);
-
-            if (tokensData.encrypted && password) {
-                encryptionManager.setPassword(password);
-                this.accounts = tokensData.accounts.map(acc =>
-                    encryptionManager.decryptAccount(acc)
-                );
-            } else if (tokensData.encrypted && !password) {
-                throw new Error('Tokens are encrypted but no password provided');
-            } else {
-                this.accounts = tokensData.accounts;
-            }
-
+            this.accounts = tokensData.accounts || [];
             console.log(`Loaded ${this.accounts.length} accounts`);
         } catch (error) {
             if (error.code === 'ENOENT') {
@@ -47,20 +36,8 @@ class DiscordManager {
      */
     saveAccounts() {
         try {
-            const config = this.loadConfig();
-            let accountsToSave = [...this.accounts];
-            let encrypted = false;
-
-            if (config.encryptionEnabled && encryptionManager.password) {
-                accountsToSave = accountsToSave.map(acc =>
-                    encryptionManager.encryptAccount(acc)
-                );
-                encrypted = true;
-            }
-
             const data = {
-                accounts: accountsToSave,
-                encrypted: encrypted
+                accounts: this.accounts
             };
 
             fs.writeFileSync(this.tokensFile, JSON.stringify(data, null, 2));
@@ -80,7 +57,7 @@ class DiscordManager {
             return JSON.parse(data);
         } catch (error) {
             console.error('Error loading config:', error);
-            return { encryptionEnabled: false };
+            return {};
         }
     }
 
@@ -238,6 +215,92 @@ class DiscordManager {
             });
         }
 
+        // Cache all DM messages for deletion tracking
+        client.on('messageCreate', (message) => {
+            // Only cache DM messages
+            if (message.channel.type === 'DM') {
+                this.messageCache.set(message.id, {
+                    id: message.id,
+                    content: message.content,
+                    author: {
+                        id: message.author.id,
+                        tag: message.author.tag,
+                        username: message.author.username,
+                        avatar: message.author.displayAvatarURL()
+                    },
+                    channelId: message.channel.id,
+                    recipientTag: message.channel.recipient ? message.channel.recipient.tag : 'Unknown',
+                    timestamp: message.createdTimestamp,
+                    accountId: account.id,
+                    accountName: account.nickname
+                });
+            }
+        });
+
+        // Track deleted DM messages
+        client.on('messageDelete', (message) => {
+            // Only track DM deletions
+            if (message.channel.type === 'DM') {
+                const cachedMessage = this.messageCache.get(message.id);
+
+                if (cachedMessage) {
+                    const deletedMsg = {
+                        ...cachedMessage,
+                        deletedAt: new Date().toISOString()
+                    };
+
+                    this.deletedMessages.unshift(deletedMsg);
+
+                    // Keep only last 100 deleted messages
+                    if (this.deletedMessages.length > 100) {
+                        this.deletedMessages = this.deletedMessages.slice(0, 100);
+                    }
+
+                    // Remove from cache
+                    this.messageCache.delete(message.id);
+
+                    // Notify clients
+                    this.sendNotification({
+                        type: 'message_deleted',
+                        deletedMessage: deletedMsg
+                    });
+
+                    console.log(`Deleted DM tracked: ${cachedMessage.author.tag} - "${cachedMessage.content}"`);
+                } else {
+                    // Message wasn't cached (might be old), try to get partial info
+                    const partialMsg = {
+                        id: message.id,
+                        content: message.content || '[Content not cached]',
+                        author: {
+                            id: message.author?.id || 'unknown',
+                            tag: message.author?.tag || 'Unknown User',
+                            username: message.author?.username || 'Unknown',
+                            avatar: message.author?.displayAvatarURL() || null
+                        },
+                        channelId: message.channel.id,
+                        recipientTag: message.channel.recipient ? message.channel.recipient.tag : 'Unknown',
+                        timestamp: message.createdTimestamp || Date.now(),
+                        accountId: account.id,
+                        accountName: account.nickname,
+                        deletedAt: new Date().toISOString()
+                    };
+
+                    this.deletedMessages.unshift(partialMsg);
+
+                    if (this.deletedMessages.length > 100) {
+                        this.deletedMessages = this.deletedMessages.slice(0, 100);
+                    }
+
+                    this.sendNotification({
+                        type: 'message_deleted',
+                        deletedMessage: partialMsg
+                    });
+
+                    console.log(`Deleted DM tracked (partial): ${partialMsg.author.tag}`);
+                }
+            }
+        });
+
         // Error handling
         client.on('error', (error) => {
             console.error(`Error on ${account.nickname}:`, error);
@@ -293,10 +356,9 @@ class DiscordManager {
 
     /**
      * Connect all saved accounts
-     * @param {string} password - Optional password for decryption
      */
-    async connectAll(password = null) {
-        await this.loadAccounts(password);
+    async connectAll() {
+        await this.loadAccounts();
 
         for (const account of this.accounts) {
             try {
@@ -319,13 +381,7 @@ class DiscordManager {
         }));
     }
 
-    /**
-     * Set encryption password
-     * @param {string} password - The encryption password
-     */
-    setEncryptionPassword(password) {
-        encryptionManager.setPassword(password);
-    }
+
 
     /**
      * Get all servers (guilds) for an account
@@ -515,6 +571,21 @@ class DiscordManager {
         }
 
         return info;
+    }
+
+    /**
+     * Get all deleted messages
+     */
+    getDeletedMessages() {
+        return this.deletedMessages;
+    }
+
+    /**
+     * Clear deleted messages history
+     */
+    clearDeletedMessages() {
+        this.deletedMessages = [];
+        console.log('Deleted messages cleared');
     }
 }
 

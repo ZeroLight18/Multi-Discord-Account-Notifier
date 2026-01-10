@@ -34,34 +34,25 @@ taskkill /F /IM node.exe /T >nul 2>&1
 REM Wait a moment for processes to close
 timeout /t 1 /nobreak >nul
 
-REM Start the server in background
-echo Starting Discord Notifier server...
-echo.
+REM Start the server in background so we can prompt for browser
 start /B node server.js
 
-REM Wait for server to start
-timeout /t 3 /nobreak >nul
+REM Wait for server to start and accounts to load
+timeout /t 2 /nobreak >nul
+
+REM Ask if user wants to open browser
+echo.
+set /p OPEN_BROWSER="Open browser automatically? (Y/N): "
+if /i "%OPEN_BROWSER%"=="Y" (
+    start http://localhost:3000
+)
 
 echo.
-echo ╔═══════════════════════════════════════════════════════════╗
-echo ║   Server is running at http://localhost:3000              ║
-echo ╚═══════════════════════════════════════════════════════════╝
-echo.
-echo Press Y to open in browser, or any other key to exit...
+echo Server is running. Press Ctrl+C to stop.
 echo.
 
-choice /C YN /N /M "Open browser? (Y/N): "
-if errorlevel 2 goto :end
-if errorlevel 1 goto :openbrowser
-
-:openbrowser
-echo Opening browser...
-start http://localhost:3000
-goto :end
-
-:end
-echo.
-echo Server is still running in the background.
-echo To stop it, close this window or press Ctrl+C
-echo.
+REM Wait for user to press a key
 pause
+
+REM Kill the server when done
+taskkill /F /IM node.exe /T >nul 2>&1

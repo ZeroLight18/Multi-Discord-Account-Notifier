@@ -1,6 +1,4 @@
 {
-    "encryptionEnabled": false,
-    "requirePasswordOnLaunch": false,
     "notifications": {
         "directMessages": true,
         "mentions": true,
